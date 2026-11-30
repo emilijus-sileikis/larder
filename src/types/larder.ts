@@ -5,6 +5,8 @@ export type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+export type Handedness = 'left' | 'right';
+
 export type GroceryCategory =
   | 'produce'
   | 'dairy_eggs'

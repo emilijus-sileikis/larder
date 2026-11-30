@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -14,10 +14,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CookModeModal } from '@/components/CookModeModal';
 import { MarkCookedModal } from '@/components/MarkCookedModal';
+import { UndoSnackbar } from '@/components/UndoSnackbar';
 import { useLarder } from '@/db/LarderContext';
 import type { ThemeColors } from '@/theme/colors';
+import type { RecipeIngredient } from '@/types/larder';
 import { hapticSelection, hapticSuccess } from '@/utils/haptics';
-import { formatIngredientLine } from '@/utils/ingredients';
+import {
+  formatIngredientLine,
+  normalizeIngredientName,
+} from '@/utils/ingredients';
 import { isSafeHttpUrl } from '@/utils/recipeParser';
 
 const MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
@@ -29,8 +34,10 @@ export default function RecipeDetailScreen() {
     colors,
     t,
     recipes,
+    groceryItems,
     recipeMatchMap,
     removeRecipe,
+    addGroceryItem,
     addMissingRecipeIngredientsToGroceries,
   } = useLarder();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -46,6 +53,28 @@ export default function RecipeDetailScreen() {
   );
   const [cookModeOpen, setCookModeOpen] = useState(false);
   const [markCookedOpen, setMarkCookedOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast(msg);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2400);
+  };
+
+  const uncheckedGroceryNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const g of groceryItems) {
+      if (!g.checked) set.add(normalizeIngredientName(g.name));
+    }
+    return set;
+  }, [groceryItems]);
 
   if (!recipe) {
     return (
@@ -74,6 +103,26 @@ export default function RecipeDetailScreen() {
   const missingCount = match
     ? match.totalCount - match.onHandCount
     : recipe.ingredients.length;
+
+  const handleAddSingleIngredient = async (ing: RecipeIngredient) => {
+    const scaledQty =
+      ing.quantity !== null
+        ? Math.round(ing.quantity * multiplier * 100) / 100
+        : null;
+    const res = await addGroceryItem({
+      name: ing.name,
+      quantity: scaledQty,
+      unit: ing.unit,
+      category: ing.category,
+      sourceNote: recipe.title,
+    });
+    hapticSuccess();
+    showToast(
+      res.merged > 0
+        ? t.mergedBanner(ing.name)
+        : t.addedToGroceriesToast(ing.name)
+    );
+  };
 
   const handleAddMissing = async () => {
     const res = await addMissingRecipeIngredientsToGroceries(recipe, multiplier);
@@ -297,6 +346,11 @@ export default function RecipeDetailScreen() {
                     ? t.statusLow
                     : t.statusNeed;
 
+              const inShoppingList = uncheckedGroceryNames.has(
+                normalizeIngredientName(ing.name)
+              );
+              const canTapToAdd = status !== 'in_stock';
+
               return (
                 <View key={ing.id}>
                   {idx > 0 ? <View style={styles.rowDivider} /> : null}
@@ -315,14 +369,52 @@ export default function RecipeDetailScreen() {
                     <Text style={styles.ingText}>
                       {formatIngredientLine(ing.name, scaledQty, ing.unit)}
                     </Text>
-                    <Text
-                      style={[
-                        styles.statusTag,
-                        { color: status === 'missing' ? colors.textMuted : statusColor },
-                      ]}
-                    >
-                      {statusLabel}
-                    </Text>
+                    {canTapToAdd ? (
+                      <Pressable
+                        onPress={() => handleAddSingleIngredient(ing)}
+                        hitSlop={6}
+                        style={({ pressed }) => [
+                          styles.statusChip,
+                          inShoppingList
+                            ? styles.statusChipInList
+                            : status === 'low'
+                              ? styles.statusChipLow
+                              : styles.statusChipNeed,
+                          pressed && { opacity: 0.72 },
+                        ]}
+                        accessibilityLabel={`${t.add} ${ing.name}`}
+                      >
+                        <Ionicons
+                          name={inShoppingList ? 'checkmark' : 'add'}
+                          size={13}
+                          color={
+                            inShoppingList
+                              ? colors.primaryText
+                              : status === 'low'
+                                ? colors.warning
+                                : colors.accentText
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.statusTag,
+                            {
+                              color: inShoppingList
+                                ? colors.primaryText
+                                : status === 'low'
+                                  ? colors.warning
+                                  : colors.accentText,
+                            },
+                          ]}
+                        >
+                          {inShoppingList ? t.statusInList : statusLabel}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={[styles.statusTag, { color: statusColor }]}>
+                        {statusLabel}
+                      </Text>
+                    )}
                   </View>
                 </View>
               );
@@ -362,6 +454,7 @@ export default function RecipeDetailScreen() {
         recipe={recipe}
         onClose={() => setMarkCookedOpen(false)}
       />
+      <UndoSnackbar message={toast} bottomOffset={18} />
     </SafeAreaView>
   );
 }
@@ -617,6 +710,23 @@ const createStyles = (c: ThemeColors) =>
       flex: 1,
       fontSize: 15,
       color: c.text,
+    },
+    statusChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 8,
+    },
+    statusChipNeed: {
+      backgroundColor: c.accentSoft,
+    },
+    statusChipLow: {
+      backgroundColor: c.warningSoft,
+    },
+    statusChipInList: {
+      backgroundColor: c.primarySoft,
     },
     statusTag: {
       fontSize: 11,

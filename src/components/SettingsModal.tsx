@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLarder } from '@/db/LarderContext';
 import { THEME_MODE_LABELS, type Language } from '@/i18n/translations';
 import type { ThemeColors } from '@/theme/colors';
-import type { ThemeMode } from '@/types/larder';
+import type { Handedness, ThemeMode } from '@/types/larder';
 import { hapticSelection, hapticSuccess, hapticWarning } from '@/utils/haptics';
 
 interface SettingsModalProps {
@@ -37,6 +37,14 @@ const LANGUAGE_OPTIONS: { id: Language; label: string }[] = [
   { id: 'lt', label: 'Lietuvių' },
 ];
 
+const HANDEDNESS_OPTIONS: {
+  id: Handedness;
+  icon: 'hand-left-outline' | 'hand-right-outline';
+}[] = [
+  { id: 'left', icon: 'hand-left-outline' },
+  { id: 'right', icon: 'hand-right-outline' },
+];
+
 function SettingsContent({ onClose }: { onClose: () => void }) {
   const {
     colors,
@@ -45,6 +53,8 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
     t,
     themeMode,
     setThemeMode,
+    handedness,
+    setHandedness,
     expiryNotificationsEnabled,
     setExpiryNotificationsEnabled,
     lastBackupAt,
@@ -247,6 +257,36 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
               );
             })}
           </View>
+
+          {/* Handedness */}
+          <Text style={styles.sectionTitle}>{t.handednessSection}</Text>
+          <View style={[styles.segmentRow, { marginBottom: 6 }]}>
+            {HANDEDNESS_OPTIONS.map((opt) => {
+              const active = handedness === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    hapticSelection();
+                    setHandedness(opt.id);
+                  }}
+                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={16}
+                    color={active ? colors.white : colors.textSecondary}
+                  />
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                    {opt.id === 'left' ? t.handednessLeft : t.handednessRight}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.handednessHint}>
+            {handedness === 'right' ? t.handednessDescRight : t.handednessDescLeft}
+          </Text>
 
           {/* Local Expiry Notifications (#5) */}
           <Text style={styles.sectionTitle}>{t.expiryRemindersSection}</Text>
@@ -487,6 +527,12 @@ const createStyles = (c: ThemeColors) =>
     },
     segmentTextActive: {
       color: c.white,
+    },
+    handednessHint: {
+      fontSize: 12,
+      color: c.textSecondary,
+      marginBottom: 20,
+      paddingHorizontal: 2,
     },
     card: {
       backgroundColor: c.surface,

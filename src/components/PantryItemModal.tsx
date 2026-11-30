@@ -87,7 +87,9 @@ function PantryItemForm({
   });
   const [unit, setUnit] = useState(editingItem?.unit ?? scannedPrefill?.unit ?? '');
   const [category, setCategory] = useState<GroceryCategory>(initialCategory);
-  const [expiresAt, setExpiresAt] = useState(editingItem?.expiresAt ?? '');
+  const [expiresAt, setExpiresAt] = useState(
+    editingItem?.expiresAt ?? scannedPrefill?.expiresAt ?? ''
+  );
   const [notes, setNotes] = useState(editingItem?.notes ?? '');
   const [saving, setSaving] = useState(false);
 
@@ -198,6 +200,7 @@ function PantryItemForm({
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           styles.content,
           { paddingBottom: Math.max(insets.bottom, 24) },
@@ -212,6 +215,9 @@ function PantryItemForm({
                 : scannedPrefill.source === 'openfoodfacts'
                   ? t.barcodeMatchedOnline(scannedPrefill.barcode)
                   : t.barcodeNewPrompt(scannedPrefill.barcode)}
+              {scannedPrefill.expiresAt
+                ? `\n${t.barcodeExpiryDetected(scannedPrefill.expiresAt)}`
+                : ''}
             </Text>
           </View>
         ) : null}

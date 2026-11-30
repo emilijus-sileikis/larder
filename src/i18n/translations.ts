@@ -161,6 +161,10 @@ const EN = {
   clearCheckedTitle: 'Clear Checked Items',
   clearCheckedMsg: (n: number) =>
     `Remove ${n} checked item${n === 1 ? '' : 's'} without adding to Pantry?`,
+  clearAllGroceriesTitle: 'Clear Shopping List',
+  clearAllGroceriesMsg: (n: number) =>
+    `Remove all ${n} item${n === 1 ? '' : 's'} from your shopping list?`,
+  clearAllGroceriesBtn: 'Clear All',
   editGroceryTitle: 'Edit Grocery Item',
   itemNameLabel: 'Item Name',
   itemNamePlaceholder: 'Item name',
@@ -204,6 +208,7 @@ const EN = {
   statusInStock: 'In stock',
   statusLow: 'Low',
   statusNeed: 'Need',
+  statusInList: 'In list',
   allSetTitle: 'All Set!',
   allSetMsg: 'Every ingredient for this recipe is already In Stock in your Pantry.',
   addedToGroceriesTitle: 'Added to Groceries',
@@ -429,6 +434,12 @@ const EN = {
   lastBackedUpToday: 'Last backed up today',
   lastBackedUpDays: (days: number) =>
     days === 1 ? 'Last backed up yesterday' : `Last backed up ${days} days ago`,
+  handednessSection: 'Handedness',
+  handednessLeft: 'Left-Handed',
+  handednessRight: 'Right-Handed',
+  handednessDescLeft: 'Grocery checkboxes sit on the left (classic layout)',
+  handednessDescRight: 'Grocery checkboxes sit on the right for easy thumb reach',
+  barcodeExpiryDetected: (iso: string) => `Expiry detected from barcode (${iso})`,
 };
 
 const LT: typeof EN = {
@@ -479,6 +490,10 @@ const LT: typeof EN = {
   clearCheckedTitle: 'Išvalyti pažymėtus',
   clearCheckedMsg: (n: number) =>
     `Pašalinti ${n} pažymėt. produkt. neperkeliant jų į sandėliuką?`,
+  clearAllGroceriesTitle: 'Išvalyti pirkinių sąrašą',
+  clearAllGroceriesMsg: (n: number) =>
+    `Pašalinti visus ${n} produktus iš pirkinių sąrašo?`,
+  clearAllGroceriesBtn: 'Išvalyti viską',
   editGroceryTitle: 'Redaguoti pirkinį',
   itemNameLabel: 'Pavadinimas',
   itemNamePlaceholder: 'Produkto pavadinimas',
@@ -522,6 +537,7 @@ const LT: typeof EN = {
   statusInStock: 'Turite',
   statusLow: 'Baigiasi',
   statusNeed: 'Reikia',
+  statusInList: 'Sąraše',
   allSetTitle: 'Viską turite!',
   allSetMsg: 'Visi šio recepto ingredientai jau yra jūsų sandėliuke.',
   addedToGroceriesTitle: 'Pridėta į pirkinius',
@@ -745,6 +761,12 @@ const LT: typeof EN = {
   lastBackedUpToday: 'Paskutinė kopija šiandien',
   lastBackedUpDays: (days: number) =>
     days === 1 ? 'Paskutinė kopija vakar' : `Paskutinė kopija prieš ${days} d.`,
+  handednessSection: 'Valdymo ranka',
+  handednessLeft: 'Kairiarankiams',
+  handednessRight: 'Dešiniarankiams',
+  handednessDescLeft: 'Pirkinių žymimieji langeliai kairėje pusėje (įprastas vaizdas)',
+  handednessDescRight: 'Pirkinių žymimieji langeliai dešinėje — patogiau pasiekti nykščiu',
+  barcodeExpiryDetected: (iso: string) => `Galiojimo data nuskaityta iš kodo (${iso})`,
 };
 
 export type Translations = typeof EN;

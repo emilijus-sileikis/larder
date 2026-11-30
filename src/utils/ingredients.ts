@@ -67,7 +67,13 @@ function singularizeWord(word: string): string {
  * Supports both English and Lithuanian (UTF-8 letters like ąčęėįšųūž).
  */
 export function normalizeIngredientName(raw: string): string {
-  const cleaned = raw
+  // Strip parenthetical remarks like "(arba 50ml grietinėlės)" or "(room temperature)"
+  // so variants of the same ingredient match and merge cleanly.
+  const withoutParens = raw.replace(/\([^)]*\)/g, ' ');
+  const source =
+    withoutParens.replace(/[^\p{L}\p{N}]+/gu, '').length > 0 ? withoutParens : raw;
+
+  const cleaned = source
     .toLowerCase()
     .replace(/['’„“"]/g, '')
     .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
@@ -103,6 +109,7 @@ const UNIT_ALIASES: Record<string, CanonicalUnitInfo> = {
   vnt: { canonical: '', family: 'count', toBase: 1 },
   vienetas: { canonical: '', family: 'count', toBase: 1 },
   vienetai: { canonical: '', family: 'count', toBase: 1 },
+  vienetų: { canonical: '', family: 'count', toBase: 1 },
 
   // Weight (base = g)
   g: { canonical: 'g', family: 'weight', toBase: 1 },
@@ -150,6 +157,9 @@ const UNIT_ALIASES: Record<string, CanonicalUnitInfo> = {
   šaukštelis: { canonical: 'tsp', family: 'volume', toBase: 5 },
   šaukšteliai: { canonical: 'tsp', family: 'volume', toBase: 5 },
   šaukštelių: { canonical: 'tsp', family: 'volume', toBase: 5 },
+  'arbatinis šaukštelis': { canonical: 'tsp', family: 'volume', toBase: 5 },
+  'arbatiniai šaukšteliai': { canonical: 'tsp', family: 'volume', toBase: 5 },
+  'arbatinių šaukštelių': { canonical: 'tsp', family: 'volume', toBase: 5 },
   tbsp: { canonical: 'tbsp', family: 'volume', toBase: 15 },
   tbs: { canonical: 'tbsp', family: 'volume', toBase: 15 },
   tablespoon: { canonical: 'tbsp', family: 'volume', toBase: 15 },
@@ -160,6 +170,9 @@ const UNIT_ALIASES: Record<string, CanonicalUnitInfo> = {
   šaukštas: { canonical: 'tbsp', family: 'volume', toBase: 15 },
   šaukštai: { canonical: 'tbsp', family: 'volume', toBase: 15 },
   šaukštų: { canonical: 'tbsp', family: 'volume', toBase: 15 },
+  'valgomasis šaukštas': { canonical: 'tbsp', family: 'volume', toBase: 15 },
+  'valgomieji šaukštai': { canonical: 'tbsp', family: 'volume', toBase: 15 },
+  'valgomųjų šaukštų': { canonical: 'tbsp', family: 'volume', toBase: 15 },
   cup: { canonical: 'cup', family: 'volume', toBase: 240 },
   cups: { canonical: 'cup', family: 'volume', toBase: 240 },
   stikl: { canonical: 'cup', family: 'volume', toBase: 240 },
@@ -220,7 +233,15 @@ const UNIT_ALIASES: Record<string, CanonicalUnitInfo> = {
 };
 
 export function normalizeUnit(raw: string | null | undefined): CanonicalUnitInfo {
-  const key = (raw ?? '').trim().toLowerCase().replace(/\.$/, '');
+  const trimmed = (raw ?? '').trim();
+  if (trimmed.includes(' + ')) {
+    return {
+      canonical: trimmed,
+      family: 'other',
+      toBase: 1,
+    };
+  }
+  const key = trimmed.toLowerCase().replace(/\.$/, '');
   if (key in UNIT_ALIASES) {
     return UNIT_ALIASES[key];
   }
@@ -331,6 +352,126 @@ export function tryMergeQuantities(
   return null;
 }
 
+const GLYPH_FRACTION_VALUES: Record<string, number> = {
+  '⅛': 0.125,
+  '¼': 0.25,
+  '⅓': 1 / 3,
+  '½': 0.5,
+  '⅔': 2 / 3,
+  '¾': 0.75,
+};
+
+function parseAmountSegment(segment: string): { quantity: number | null; unit: string } {
+  const trimmed = segment.trim();
+  if (!trimmed) return { quantity: null, unit: '' };
+
+  // Match optional whole number + unicode fraction (e.g. "1½ cup", "½ cup")
+  const glyphMatch = trimmed.match(/^(\d+)?\s*([⅛¼⅓½⅔¾])\s*(.*)$/);
+  if (glyphMatch) {
+    const whole = glyphMatch[1] ? Number(glyphMatch[1]) : 0;
+    const frac = GLYPH_FRACTION_VALUES[glyphMatch[2]] ?? 0;
+    const unit = normalizeUnit(glyphMatch[3]).canonical;
+    return { quantity: roundClean(whole + frac), unit };
+  }
+
+  // Match standard decimal/integer (e.g. "350 g", "2 tbsp", "6")
+  const numMatch = trimmed.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if (numMatch) {
+    const qty = Number(numMatch[1].replace(',', '.'));
+    if (Number.isFinite(qty) && qty > 0) {
+      return { quantity: roundClean(qty), unit: normalizeUnit(numMatch[2]).canonical };
+    }
+  }
+
+  return { quantity: null, unit: normalizeUnit(trimmed).canonical };
+}
+
+function splitToAmountParts(
+  qty: number | null,
+  unit: string
+): { quantity: number | null; unit: string }[] {
+  const trimmedUnit = (unit ?? '').trim();
+  if (qty === null && trimmedUnit.includes(' + ')) {
+    return trimmedUnit
+      .split(/\s+\+\s+/)
+      .map(parseAmountSegment)
+      .filter((p) => p.quantity !== null || p.unit !== '');
+  }
+  const canonical = normalizeUnit(trimmedUnit).canonical;
+  if (qty === null && !canonical) return [];
+  return [{ quantity: qty !== null ? roundClean(qty) : null, unit: canonical }];
+}
+
+/**
+ * Combines two amounts for the same grocery ingredient.
+ * Uses unit-aware math when compatible, and cleanly joins incompatible units
+ * (e.g. "2 tbsp" + "350 g" -> "2 tbsp + 350 g") so the shopper never gets
+ * duplicate lines for the same product.
+ */
+export function combineIngredientAmounts(
+  qtyA: number | null,
+  unitA: string,
+  qtyB: number | null,
+  unitB: string
+): { quantity: number | null; unit: string } {
+  const aIsMulti = qtyA === null && unitA.includes(' + ');
+  const bIsMulti = qtyB === null && unitB.includes(' + ');
+
+  if (!aIsMulti && !bIsMulti) {
+    const direct = tryMergeQuantities(qtyA, unitA, qtyB, unitB);
+    if (direct) return direct;
+  }
+
+  const partsA = splitToAmountParts(qtyA, unitA);
+  const partsB = splitToAmountParts(qtyB, unitB);
+
+  for (const pb of partsB) {
+    let mergedIntoExisting = false;
+    for (let i = 0; i < partsA.length; i++) {
+      const combined = tryMergeQuantities(
+        partsA[i].quantity,
+        partsA[i].unit,
+        pb.quantity,
+        pb.unit
+      );
+      if (combined) {
+        partsA[i] = combined;
+        mergedIntoExisting = true;
+        break;
+      }
+    }
+    if (!mergedIntoExisting) {
+      partsA.push(pb);
+    }
+  }
+
+  if (partsA.length === 0) return { quantity: null, unit: '' };
+  if (partsA.length === 1) return partsA[0];
+
+  const formatted = partsA
+    .map((p) => formatQuantityWithUnit(p.quantity, p.unit))
+    .filter(Boolean);
+  if (formatted.length === 0) return { quantity: null, unit: '' };
+  if (formatted.length === 1) return partsA[0];
+  return { quantity: null, unit: formatted.join(' + ') };
+}
+
+/**
+ * When merging two items with the same normalized name (e.g. "Grietinės (arba 50ml grietinėlės)"
+ * and "Grietinės (arba grietinėlės)"), keeps the cleaner/shorter display name.
+ */
+export function pickCleanerIngredientName(existingName: string, incomingName: string): string {
+  const a = existingName.trim();
+  const b = incomingName.trim();
+  if (!a) return b;
+  if (!b) return a;
+  const aHasParen = a.includes('(');
+  const bHasParen = b.includes('(');
+  if (aHasParen && !bHasParen) return b;
+  if (!aHasParen && bHasParen) return a;
+  return b.length < a.length ? b : a;
+}
+
 export interface AggregatedIngredient {
   name: string;
   normalizedName: string;
@@ -342,7 +483,8 @@ export interface AggregatedIngredient {
 
 /**
  * Merges a list of ingredient lines (e.g. across multiple planned recipes),
- * combining matching normalized names when units are compatible.
+ * combining matching normalized names — summing compatible units and cleanly
+ * joining incompatible units (e.g. "2 tbsp + 350 g") into one shopping item.
  */
 export function mergeIngredientList(
   items: {
@@ -361,27 +503,21 @@ export function mergeIngredientList(
     const normalizedName = normalizeIngredientName(trimmedName);
     const normUnit = normalizeUnit(item.unit).canonical;
 
-    let merged = false;
-    for (const existing of result) {
-      if (existing.normalizedName !== normalizedName) continue;
-      const combined = tryMergeQuantities(
+    const existing = result.find((r) => r.normalizedName === normalizedName);
+    if (existing) {
+      const combined = combineIngredientAmounts(
         existing.quantity,
         existing.unit,
         item.quantity,
         normUnit
       );
-      if (combined) {
-        existing.quantity = combined.quantity;
-        existing.unit = combined.unit;
-        if (item.source && !existing.sources.includes(item.source)) {
-          existing.sources.push(item.source);
-        }
-        merged = true;
-        break;
+      existing.name = pickCleanerIngredientName(existing.name, trimmedName);
+      existing.quantity = combined.quantity;
+      existing.unit = combined.unit;
+      if (item.source && !existing.sources.includes(item.source)) {
+        existing.sources.push(item.source);
       }
-    }
-
-    if (!merged) {
+    } else {
       result.push({
         name: trimmedName,
         normalizedName,

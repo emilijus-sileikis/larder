@@ -11,6 +11,7 @@ import type {
   GroceryCategory,
   GroceryItem,
   GroceryItemInput,
+  Handedness,
   LarderBackupPayload,
   MealPlanEntry,
   MealPlanEntryInput,
@@ -25,10 +26,11 @@ import type {
   ThemeMode,
 } from '@/types/larder';
 import {
+  combineIngredientAmounts,
   namesMatchForPantry,
   normalizeIngredientName,
   normalizeUnit,
-  tryMergeQuantities,
+  pickCleanerIngredientName,
 } from '@/utils/ingredients';
 
 const DB_NAME = 'larder_v1.db';
@@ -200,6 +202,11 @@ export async function getExpiryNotificationsSetting(): Promise<boolean> {
 
 export async function getLastBackupAtSetting(): Promise<string | null> {
   return getSetting('last_backup_at');
+}
+
+export async function getHandednessSetting(): Promise<Handedness> {
+  const val = await getSetting('handedness');
+  return val === 'right' ? 'right' : 'left';
 }
 
 // ---------------------------------------------------------------------------
@@ -806,28 +813,28 @@ export async function addOrMergeGroceryItems(
 
       let didMerge = false;
       for (const item of active) {
-        if (item.normalizedName !== normName) continue;
-        const combined = tryMergeQuantities(
+        if (normalizeIngredientName(item.name) !== normName) continue;
+        const combined = combineIngredientAmounts(
           item.quantity,
           item.unit,
           incomingQty,
           normUnit
         );
-        if (combined) {
-          const nextSource = mergeSourceNotes(item.sourceNote, incomingSource);
-          await db.runAsync(
-            `UPDATE grocery_items
-             SET quantity = ?, unit = ?, source_note = ?, updated_at = ?
-             WHERE id = ?`,
-            [combined.quantity, combined.unit, nextSource, now, item.id]
-          );
-          item.quantity = combined.quantity;
-          item.unit = combined.unit;
-          item.sourceNote = nextSource;
-          merged += 1;
-          didMerge = true;
-          break;
-        }
+        const nextName = pickCleanerIngredientName(item.name, trimmedName);
+        const nextSource = mergeSourceNotes(item.sourceNote, incomingSource);
+        await db.runAsync(
+          `UPDATE grocery_items
+           SET name = ?, quantity = ?, unit = ?, source_note = ?, updated_at = ?
+           WHERE id = ?`,
+          [nextName, combined.quantity, combined.unit, nextSource, now, item.id]
+        );
+        item.name = nextName;
+        item.quantity = combined.quantity;
+        item.unit = combined.unit;
+        item.sourceNote = nextSource;
+        merged += 1;
+        didMerge = true;
+        break;
       }
 
       if (!didMerge) {
@@ -952,6 +959,12 @@ export async function deleteGroceryItem(id: number): Promise<void> {
 export async function clearCheckedGroceries(): Promise<number> {
   const db = await getDatabase();
   const res = await db.runAsync('DELETE FROM grocery_items WHERE checked = 1');
+  return res.changes;
+}
+
+export async function clearAllGroceries(): Promise<number> {
+  const db = await getDatabase();
+  const res = await db.runAsync('DELETE FROM grocery_items');
   return res.changes;
 }
 

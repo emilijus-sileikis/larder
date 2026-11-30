@@ -45,6 +45,7 @@ export default function GroceriesScreen() {
   const {
     colors,
     language,
+    handedness,
     t,
     groceryItems,
     stapleHistory,
@@ -55,7 +56,9 @@ export default function GroceriesScreen() {
     restoreGroceryItem,
     moveCheckedToPantry,
     clearChecked,
+    clearAllGroceries,
   } = useLarder();
+  const isRightHanded = handedness === 'right';
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -241,6 +244,25 @@ export default function GroceriesScreen() {
     ]);
   };
 
+  const handleClearAllGroceries = () => {
+    if (groceryItems.length === 0) return;
+    Alert.alert(
+      t.clearAllGroceriesTitle,
+      t.clearAllGroceriesMsg(groceryItems.length),
+      [
+        { text: t.cancel, style: 'cancel' },
+        {
+          text: t.clearAllGroceriesBtn,
+          style: 'destructive',
+          onPress: async () => {
+            await clearAllGroceries();
+            hapticLight();
+          },
+        },
+      ]
+    );
+  };
+
   const handleShareOrCopyList = () => {
     const plainText = formatGroceryListAsPlainText(
       groceryItems,
@@ -282,14 +304,25 @@ export default function GroceriesScreen() {
         }
         onOpenSettings={() => setSettingsOpen(true)}
         rightSlot={
-          uncheckedItems.length > 0 ? (
-            <Pressable
-              onPress={handleShareOrCopyList}
-              style={({ pressed }) => [styles.shareBtn, pressed && { opacity: 0.75 }]}
-              accessibilityLabel={t.shareListTitle}
-            >
-              <Ionicons name="share-outline" size={19} color={colors.textSecondary} />
-            </Pressable>
+          groceryItems.length > 0 ? (
+            <View style={styles.headerActions}>
+              {uncheckedItems.length > 0 ? (
+                <Pressable
+                  onPress={handleShareOrCopyList}
+                  style={({ pressed }) => [styles.shareBtn, pressed && { opacity: 0.75 }]}
+                  accessibilityLabel={t.shareListTitle}
+                >
+                  <Ionicons name="share-outline" size={19} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={handleClearAllGroceries}
+                style={({ pressed }) => [styles.shareBtn, pressed && { opacity: 0.75 }]}
+                accessibilityLabel={t.clearAllGroceriesTitle}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              </Pressable>
+            </View>
           ) : null
         }
       />
@@ -460,6 +493,46 @@ export default function GroceriesScreen() {
             const isLast = index === section.data.length - 1;
             const qtyBadge = formatQuantityWithUnit(item.quantity, item.unit);
 
+            const checkboxNode = (
+              <View
+                style={[
+                  styles.checkbox,
+                  item.checked && styles.checkboxChecked,
+                ]}
+              >
+                {item.checked ? (
+                  <Ionicons name="checkmark" size={16} color={colors.white} />
+                ) : null}
+              </View>
+            );
+
+            const actionNode = !item.checked ? (
+              <Pressable
+                onPress={() => {
+                  hapticSelection();
+                  setEditingItem(item);
+                }}
+                style={styles.editIconBtn}
+                hitSlop={10}
+                accessibilityLabel={`Edit ${item.name}`}
+              >
+                <Ionicons
+                  name="pencil-outline"
+                  size={16}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => handleSwipeDelete(item)}
+                style={styles.editIconBtn}
+                hitSlop={10}
+                accessibilityLabel={`Delete ${item.name}`}
+              >
+                <Ionicons name="close" size={18} color={colors.textMuted} />
+              </Pressable>
+            );
+
             return (
               <View
                 style={[
@@ -469,7 +542,14 @@ export default function GroceriesScreen() {
                   section.isCheckedSection && { opacity: 0.85 },
                 ]}
               >
-                {!isFirst ? <View style={styles.rowDivider} /> : null}
+                {!isFirst ? (
+                  <View
+                    style={[
+                      styles.rowDivider,
+                      isRightHanded && styles.rowDividerRight,
+                    ]}
+                  />
+                ) : null}
                 <SwipeableRow onDelete={() => handleSwipeDelete(item)}>
                   <Pressable
                     onPress={() => handleToggle(item)}
@@ -482,16 +562,7 @@ export default function GroceriesScreen() {
                       pressed && styles.itemRowPressed,
                     ]}
                   >
-                    <View
-                      style={[
-                        styles.checkbox,
-                        item.checked && styles.checkboxChecked,
-                      ]}
-                    >
-                      {item.checked ? (
-                        <Ionicons name="checkmark" size={16} color={colors.white} />
-                      ) : null}
-                    </View>
+                    {isRightHanded ? actionNode : checkboxNode}
                     <View style={styles.itemBody}>
                       <View style={styles.itemTopLine}>
                         <Text
@@ -519,32 +590,7 @@ export default function GroceriesScreen() {
                         </Text>
                       ) : null}
                     </View>
-                    {!item.checked ? (
-                      <Pressable
-                        onPress={() => {
-                          hapticSelection();
-                          setEditingItem(item);
-                        }}
-                        style={styles.editIconBtn}
-                        hitSlop={10}
-                        accessibilityLabel={`Edit ${item.name}`}
-                      >
-                        <Ionicons
-                          name="pencil-outline"
-                          size={16}
-                          color={colors.textMuted}
-                        />
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        onPress={() => handleSwipeDelete(item)}
-                        style={styles.editIconBtn}
-                        hitSlop={10}
-                        accessibilityLabel={`Delete ${item.name}`}
-                      >
-                        <Ionicons name="close" size={18} color={colors.textMuted} />
-                      </Pressable>
-                    )}
+                    {isRightHanded ? checkboxNode : actionNode}
                   </Pressable>
                 </SwipeableRow>
               </View>
@@ -599,6 +645,11 @@ const createStyles = (c: ThemeColors) =>
     safe: {
       flex: 1,
       backgroundColor: c.bg,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
     shareBtn: {
       width: 40,
@@ -762,6 +813,10 @@ const createStyles = (c: ThemeColors) =>
       height: 1,
       backgroundColor: c.border,
       marginLeft: 56,
+    },
+    rowDividerRight: {
+      marginLeft: 16,
+      marginRight: 56,
     },
     itemRow: {
       flexDirection: 'row',

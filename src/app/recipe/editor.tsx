@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -121,8 +122,46 @@ export default function RecipeEditorScreen() {
   );
 
   const [saving, setSaving] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const savedRef = useRef(false);
   const pickedPhotosRef = useRef<string[]>(newlyPickedPhotos);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const ingredientsSectionYRef = useRef(0);
+  const stepsSectionYRef = useRef(0);
+  const itemYMapRef = useRef<Record<string, number>>({});
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const scrollCardIntoView = (
+    section: 'ingredients' | 'steps',
+    itemKey: string
+  ) => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      const sectionY =
+        section === 'ingredients'
+          ? ingredientsSectionYRef.current
+          : stepsSectionYRef.current;
+      const itemY = itemYMapRef.current[itemKey] ?? 0;
+      const targetY = Math.max(0, sectionY + itemY - 96);
+      scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
+    }, 150);
+  };
 
   useEffect(() => {
     pickedPhotosRef.current = newlyPickedPhotos;
@@ -348,8 +387,13 @@ export default function RecipeEditorScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          ref={scrollViewRef}
+          contentContainerStyle={[
+            styles.content,
+            keyboardHeight > 0 && { paddingBottom: keyboardHeight + 140 },
+          ]}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
         >
           {!existing ? (
             <Pressable
@@ -505,13 +549,25 @@ export default function RecipeEditorScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.stackGap}>
+          <View
+            style={styles.stackGap}
+            onLayout={(e) => {
+              ingredientsSectionYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
             {ingredients.map((ing, idx) => (
-              <View key={ing.key} style={styles.ingCard}>
+              <View
+                key={ing.key}
+                style={styles.ingCard}
+                onLayout={(e) => {
+                  itemYMapRef.current[ing.key] = e.nativeEvent.layout.y;
+                }}
+              >
                 <View style={styles.ingTopRow}>
                   <TextInput
                     value={ing.name}
                     onChangeText={(v) => updateIngredient(ing.key, { name: v })}
+                    onFocus={() => scrollCardIntoView('ingredients', ing.key)}
                     placeholder={t.ingredientPlaceholder(idx + 1)}
                     placeholderTextColor={colors.textMuted}
                     style={[styles.subInput, { flex: 1 }]}
@@ -530,6 +586,7 @@ export default function RecipeEditorScreen() {
                   <TextInput
                     value={ing.qtyText}
                     onChangeText={(v) => updateIngredient(ing.key, { qtyText: v })}
+                    onFocus={() => scrollCardIntoView('ingredients', ing.key)}
                     keyboardType="decimal-pad"
                     placeholder={t.qtyPlaceholder}
                     placeholderTextColor={colors.textMuted}
@@ -538,6 +595,7 @@ export default function RecipeEditorScreen() {
                   <TextInput
                     value={ing.unit}
                     onChangeText={(v) => updateIngredient(ing.key, { unit: v })}
+                    onFocus={() => scrollCardIntoView('ingredients', ing.key)}
                     placeholder={t.unitPlaceholder}
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="none"
@@ -592,9 +650,20 @@ export default function RecipeEditorScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.stackGap}>
+          <View
+            style={styles.stackGap}
+            onLayout={(e) => {
+              stepsSectionYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
             {steps.map((step, idx) => (
-              <View key={step.key} style={styles.stepCard}>
+              <View
+                key={step.key}
+                style={styles.stepCard}
+                onLayout={(e) => {
+                  itemYMapRef.current[step.key] = e.nativeEvent.layout.y;
+                }}
+              >
                 <View style={styles.stepBadge}>
                   <Text style={styles.stepBadgeText}>{idx + 1}</Text>
                 </View>
@@ -605,6 +674,7 @@ export default function RecipeEditorScreen() {
                       prev.map((s) => (s.key === step.key ? { ...s, text: v } : s))
                     )
                   }
+                  onFocus={() => scrollCardIntoView('steps', step.key)}
                   placeholder={t.stepPlaceholder(idx + 1)}
                   placeholderTextColor={colors.textMuted}
                   multiline

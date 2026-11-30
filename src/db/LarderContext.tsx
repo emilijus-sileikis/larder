@@ -31,6 +31,7 @@ import type {
   GroceryCategory,
   GroceryItem,
   GroceryItemInput,
+  Handedness,
   MealPlanEntry,
   MealPlanEntryInput,
   PantryItem,
@@ -70,6 +71,8 @@ interface LarderContextValue {
   resolvedTheme: 'light' | 'dark';
   colors: ThemeColors;
   setThemeMode: (mode: ThemeMode) => Promise<void>;
+  handedness: Handedness;
+  setHandedness: (mode: Handedness) => Promise<void>;
   expiryNotificationsEnabled: boolean;
   setExpiryNotificationsEnabled: (enabled: boolean) => Promise<boolean>;
   lastBackupAt: string | null;
@@ -137,6 +140,7 @@ interface LarderContextValue {
   restoreGroceryItem: (item: GroceryItem) => Promise<number>;
   moveCheckedToPantry: () => Promise<number>;
   clearChecked: () => Promise<number>;
+  clearAllGroceries: () => Promise<number>;
 
   // Backup / Reset
   clearAllData: () => Promise<void>;
@@ -157,6 +161,7 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguageState] = useState<Language>('en');
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
+  const [handedness, setHandednessState] = useState<Handedness>('left');
   const [expiryNotificationsEnabled, setExpiryNotificationsState] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
 
@@ -225,15 +230,18 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         await DB.getDatabase();
-        const [savedTheme, savedLang, savedNotif, savedLastBackup] = await Promise.all([
-          DB.getThemeModeSetting(),
-          DB.getLanguageSetting(),
-          DB.getExpiryNotificationsSetting(),
-          DB.getLastBackupAtSetting(),
-        ]);
+        const [savedTheme, savedLang, savedHandedness, savedNotif, savedLastBackup] =
+          await Promise.all([
+            DB.getThemeModeSetting(),
+            DB.getLanguageSetting(),
+            DB.getHandednessSetting(),
+            DB.getExpiryNotificationsSetting(),
+            DB.getLastBackupAtSetting(),
+          ]);
         if (!active) return;
         setThemeModeState(savedTheme);
         setLanguageState(savedLang);
+        setHandednessState(savedHandedness);
         setExpiryNotificationsState(savedNotif);
         setLastBackupAt(savedLastBackup);
         await refreshAll();
@@ -272,6 +280,11 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
   const setThemeMode = useCallback(async (mode: ThemeMode) => {
     setThemeModeState(mode);
     await DB.setSetting('theme_mode', mode);
+  }, []);
+
+  const setHandedness = useCallback(async (mode: Handedness) => {
+    setHandednessState(mode);
+    await DB.setSetting('handedness', mode);
   }, []);
 
   const setExpiryNotificationsEnabled = useCallback(async (enabled: boolean) => {
@@ -675,6 +688,12 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
     return removed;
   }, [refreshGroceries]);
 
+  const clearAllGroceries = useCallback(async () => {
+    const removed = await DB.clearAllGroceries();
+    await refreshGroceries();
+    return removed;
+  }, [refreshGroceries]);
+
   // Backup / Clear
   const clearAllData = useCallback(async () => {
     for (const r of recipes) {
@@ -736,6 +755,8 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
       resolvedTheme,
       colors,
       setThemeMode,
+      handedness,
+      setHandedness,
       expiryNotificationsEnabled,
       setExpiryNotificationsEnabled,
       lastBackupAt,
@@ -775,6 +796,7 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
       restoreGroceryItem,
       moveCheckedToPantry,
       clearChecked,
+      clearAllGroceries,
       clearAllData,
       exportBackup,
       importBackup,
@@ -789,6 +811,8 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
       resolvedTheme,
       colors,
       setThemeMode,
+      handedness,
+      setHandedness,
       expiryNotificationsEnabled,
       setExpiryNotificationsEnabled,
       lastBackupAt,
@@ -826,6 +850,7 @@ export function LarderProvider({ children }: { children: React.ReactNode }) {
       restoreGroceryItem,
       moveCheckedToPantry,
       clearChecked,
+      clearAllGroceries,
       clearAllData,
       exportBackup,
       importBackup,

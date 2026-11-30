@@ -326,10 +326,16 @@ export default function MealPlanScreen() {
             {/* Flexible "This Week's Meals" Queue */}
             <View style={styles.dayCard}>
               <View style={styles.dayHeader}>
-                <View style={styles.dayTitleWrap}>
+                <View style={styles.flexQueueTitleRow}>
                   <Ionicons name="layers-outline" size={16} color={colors.accent} />
-                  <Text style={styles.dayName}>{t.flexibleQueueTitle}</Text>
-                  <Text style={styles.dayDate}>{t.flexibleQueueSub}</Text>
+                  <View style={styles.flexQueueTextCol}>
+                    <Text style={styles.dayName} numberOfLines={1}>
+                      {t.flexibleQueueTitle}
+                    </Text>
+                    <Text style={styles.dayDate} numberOfLines={1}>
+                      {t.flexibleQueueSub}
+                    </Text>
+                  </View>
                 </View>
                 <Pressable
                   onPress={() => {
@@ -533,11 +539,23 @@ const createStyles = (c: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: 8,
     },
     dayTitleWrap: {
+      flex: 1,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 8,
+    },
+    flexQueueTitleRow: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
+    },
+    flexQueueTextCol: {
+      flex: 1,
     },
     dayName: {
       fontSize: 15,
@@ -560,6 +578,7 @@ const createStyles = (c: ThemeColors) =>
       color: c.primaryText,
     },
     dayAddBtn: {
+      flexShrink: 0,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,

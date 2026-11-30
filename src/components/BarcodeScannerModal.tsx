@@ -88,7 +88,15 @@ function BarcodeScannerContent({
             facing="back"
             enableTorch={torch}
             barcodeScannerSettings={{
-              barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128'],
+              barcodeTypes: [
+                'ean13',
+                'ean8',
+                'upc_a',
+                'upc_e',
+                'code128',
+                'datamatrix',
+                'qr',
+              ],
             }}
             onBarcodeScanned={lookingUp ? undefined : handleScanned}
           />
