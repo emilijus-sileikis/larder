@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ExpiryDateScannerModal } from '@/components/ExpiryDateScannerModal';
 import {
   GROCERY_CATEGORIES,
   PANTRY_LOCATIONS,
@@ -92,6 +94,41 @@ function PantryItemForm({
   );
   const [notes, setNotes] = useState(editingItem?.notes ?? '');
   const [saving, setSaving] = useState(false);
+  const [expiryScannerOpen, setExpiryScannerOpen] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const fieldYMapRef = useRef<Record<string, number>>({});
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const scrollFieldIntoView = (fieldKey: string) => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      const y = fieldYMapRef.current[fieldKey];
+      if (typeof y === 'number') {
+        scrollViewRef.current?.scrollTo({
+          y: Math.max(0, y - 96),
+          animated: true,
+        });
+      }
+    }, 150);
+  };
 
   const suggestions = useMemo(() => {
     if (editingItem) return [];
@@ -199,11 +236,17 @@ function PantryItemForm({
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) },
+          {
+            paddingBottom:
+              keyboardHeight > 0
+                ? keyboardHeight + 140
+                : Math.max(insets.bottom, 24),
+          },
         ]}
       >
         {scannedPrefill ? (
@@ -311,12 +354,18 @@ function PantryItemForm({
           })}
         </View>
 
-        <View style={styles.row}>
+        <View
+          style={styles.row}
+          onLayout={(e) => {
+            fieldYMapRef.current.qty = e.nativeEvent.layout.y;
+          }}
+        >
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>{t.qtyOptionalLabel}</Text>
             <TextInput
               value={qtyText}
               onChangeText={setQtyText}
+              onFocus={() => scrollFieldIntoView('qty')}
               keyboardType="decimal-pad"
               placeholder="500"
               placeholderTextColor={colors.textMuted}
@@ -328,6 +377,7 @@ function PantryItemForm({
             <TextInput
               value={unit}
               onChangeText={setUnit}
+              onFocus={() => scrollFieldIntoView('qty')}
               placeholder={t.unitPlaceholder}
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
@@ -336,14 +386,38 @@ function PantryItemForm({
           </View>
         </View>
 
-        <Text style={styles.label}>{t.expiryOptionalLabel}</Text>
-        <TextInput
-          value={expiresAt}
-          onChangeText={setExpiresAt}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor={colors.textMuted}
-          style={styles.input}
-        />
+        <View
+          onLayout={(e) => {
+            fieldYMapRef.current.expiry = e.nativeEvent.layout.y;
+          }}
+        >
+          <Text style={styles.label}>{t.expiryOptionalLabel}</Text>
+          <View style={styles.expiryInputRow}>
+            <TextInput
+              value={expiresAt}
+              onChangeText={setExpiresAt}
+              onFocus={() => scrollFieldIntoView('expiry')}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, { flex: 1 }]}
+            />
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                hapticSelection();
+                setExpiryScannerOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.scanDateBtn,
+                pressed && { opacity: 0.78 },
+              ]}
+              accessibilityLabel={t.scanExpiryTitle}
+            >
+              <Ionicons name="scan-outline" size={18} color={colors.primaryText} />
+              <Text style={styles.scanDateBtnText}>{t.scanDateBtn}</Text>
+            </Pressable>
+          </View>
+        </View>
         <View style={styles.presetRow}>
           {expiryPresets.map((p) => (
             <Pressable
@@ -390,14 +464,21 @@ function PantryItemForm({
           })}
         </View>
 
-        <Text style={styles.label}>{t.notesOptionalLabel}</Text>
-        <TextInput
-          value={notes}
-          onChangeText={setNotes}
-          placeholder={t.notesPlaceholder}
-          placeholderTextColor={colors.textMuted}
-          style={styles.input}
-        />
+        <View
+          onLayout={(e) => {
+            fieldYMapRef.current.notes = e.nativeEvent.layout.y;
+          }}
+        >
+          <Text style={styles.label}>{t.notesOptionalLabel}</Text>
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            onFocus={() => scrollFieldIntoView('notes')}
+            placeholder={t.notesPlaceholder}
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+        </View>
 
         <Pressable
           disabled={saving}
@@ -416,6 +497,12 @@ function PantryItemForm({
           </Pressable>
         ) : null}
       </ScrollView>
+
+      <ExpiryDateScannerModal
+        visible={expiryScannerOpen}
+        onClose={() => setExpiryScannerOpen(false)}
+        onDetected={(iso) => setExpiresAt(iso)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -542,6 +629,26 @@ const createStyles = (c: ThemeColors) =>
     row: {
       flexDirection: 'row',
       gap: 10,
+    },
+    expiryInputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    scanDateBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+      height: 46,
+      paddingHorizontal: 13,
+      borderRadius: 12,
+      backgroundColor: c.primarySoft,
+    },
+    scanDateBtnText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.primaryText,
     },
     chipGrid: {
       flexDirection: 'row',

@@ -12,6 +12,8 @@ expo-env.d.ts
 # Native
 /android
 /ios
+modules/*/android/build/
+modules/*/android/.cxx/
 .kotlin/
 *.orig.*
 *.jks

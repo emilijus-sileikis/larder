@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -52,6 +53,22 @@ function GroceryEditContent({
   );
   const [unit, setUnit] = useState(item.unit);
   const [category, setCategory] = useState<GroceryCategory>(item.category);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const handleSave = async () => {
     const trimmed = name.trim();
@@ -92,9 +109,15 @@ function GroceryEditContent({
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) },
+          {
+            paddingBottom:
+              keyboardHeight > 0
+                ? keyboardHeight + 120
+                : Math.max(insets.bottom, 24),
+          },
         ]}
       >
         <Text style={styles.label}>{t.itemNameLabel}</Text>

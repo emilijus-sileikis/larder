@@ -275,6 +275,18 @@ export default function RecipeEditorScreen() {
     );
   };
 
+  const moveStep = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= steps.length) return;
+    hapticSelection();
+    setSteps((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
   const handleSave = async () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -681,14 +693,39 @@ export default function RecipeEditorScreen() {
                   style={styles.stepInput}
                 />
                 {steps.length > 1 ? (
-                  <Pressable
-                    onPress={() =>
-                      setSteps((prev) => prev.filter((s) => s.key !== step.key))
-                    }
-                    hitSlop={8}
-                  >
-                    <Ionicons name="close" size={18} color={colors.textMuted} />
-                  </Pressable>
+                  <View style={styles.stepActionsCol}>
+                    <Pressable
+                      disabled={idx === 0}
+                      onPress={() => moveStep(idx, -1)}
+                      style={[styles.stepMoveBtn, idx === 0 && styles.stepMoveBtnDisabled]}
+                      hitSlop={6}
+                      accessibilityLabel={t.moveStepUp}
+                    >
+                      <Ionicons name="chevron-up" size={16} color={colors.textSecondary} />
+                    </Pressable>
+                    <Pressable
+                      disabled={idx === steps.length - 1}
+                      onPress={() => moveStep(idx, 1)}
+                      style={[
+                        styles.stepMoveBtn,
+                        idx === steps.length - 1 && styles.stepMoveBtnDisabled,
+                      ]}
+                      hitSlop={6}
+                      accessibilityLabel={t.moveStepDown}
+                    >
+                      <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() =>
+                        setSteps((prev) => prev.filter((s) => s.key !== step.key))
+                      }
+                      style={styles.stepDeleteBtn}
+                      hitSlop={6}
+                      accessibilityLabel={t.deleteLabel}
+                    >
+                      <Ionicons name="close" size={16} color={colors.danger} />
+                    </Pressable>
+                  </View>
                 ) : null}
               </View>
             ))}
@@ -992,5 +1029,27 @@ const createStyles = (c: ThemeColors) =>
       color: c.text,
       minHeight: 40,
       textAlignVertical: 'top',
+    },
+    stepActionsCol: {
+      alignItems: 'center',
+      gap: 4,
+    },
+    stepMoveBtn: {
+      width: 28,
+      height: 24,
+      borderRadius: 7,
+      backgroundColor: c.surfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepMoveBtnDisabled: {
+      opacity: 0.3,
+    },
+    stepDeleteBtn: {
+      width: 28,
+      height: 24,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
   });

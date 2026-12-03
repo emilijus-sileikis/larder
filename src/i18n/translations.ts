@@ -440,6 +440,17 @@ const EN = {
   handednessDescLeft: 'Grocery checkboxes sit on the left (classic layout)',
   handednessDescRight: 'Grocery checkboxes sit on the right for easy thumb reach',
   barcodeExpiryDetected: (iso: string) => `Expiry detected from barcode (${iso})`,
+  scanDateBtn: 'Scan',
+  scanExpiryTitle: 'Scan Expiry Date',
+  scanExpiryHint: 'Align the printed expiry date inside the box',
+  scanExpiryAction: 'Scan Date',
+  scanExpiryReading: 'Reading date...',
+  scanExpiryNoDate: 'No date found — hold closer, steady, or turn on flash',
+  scanExpiryPickDate: 'Multiple dates found — tap the expiration date:',
+  scanExpiryRetry: 'Scan Again',
+  scanExpiryUnavailable: 'Camera date OCR requires the installed Android app.',
+  moveStepUp: 'Move step up',
+  moveStepDown: 'Move step down',
 };
 
 const LT: typeof EN = {
@@ -767,6 +778,17 @@ const LT: typeof EN = {
   handednessDescLeft: 'Pirkinių žymimieji langeliai kairėje pusėje (įprastas vaizdas)',
   handednessDescRight: 'Pirkinių žymimieji langeliai dešinėje — patogiau pasiekti nykščiu',
   barcodeExpiryDetected: (iso: string) => `Galiojimo data nuskaityta iš kodo (${iso})`,
+  scanDateBtn: 'Skenuoti',
+  scanExpiryTitle: 'Skenuoti galiojimo datą',
+  scanExpiryHint: 'Nutaikykite atspausdintą galiojimo datą į rėmelį',
+  scanExpiryAction: 'Nuskaityti datą',
+  scanExpiryReading: 'Skaitoma data...',
+  scanExpiryNoDate: 'Data nerasta — priartinkite, laikykite ramiai arba įjunkite blykstę',
+  scanExpiryPickDate: 'Rastos kelios datos — pasirinkite galiojimo datą:',
+  scanExpiryRetry: 'Skenuoti dar kartą',
+  scanExpiryUnavailable: 'Datų nuskaitymas kamera veikia tik įdiegtoje Android programėlėje.',
+  moveStepUp: 'Perkelti žingsnį aukštyn',
+  moveStepDown: 'Perkelti žingsnį žemyn',
 };
 
 export type Translations = typeof EN;
